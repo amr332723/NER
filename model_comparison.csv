@@ -1,0 +1,4 @@
+Model,Token Accuracy,Entity-level Micro F1,Baseline Token Acc (all O),Note
+CRF (sklearn-crfsuite),0.9725,0.8493,0.8466,Full dataset
+BiLSTM (PyTorch),0.9629,0.7842,0.8466,Full dataset (38367 train)
+DistilBERT-base-cased (fine-tuned),0.9592,0.7757,0.8466,"Subset (5K train, 1K test, 1 epoch)"
