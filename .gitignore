@@ -1,8 +1,11 @@
-models/
+models/*
+!models/crf.joblib
 bert_results/
 .venv/
 __pycache__/
 ner_dataset.csv
 ner.csv
 *.zip
-ner.csv
+node_modules/
+dist/
+.vercel/

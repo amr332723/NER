@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/predict.py": {
+      "excludeFiles": "{ner_dataset.csv,ner_pipeline.py,app.py,NER_lec3_pipeline.ipynb,fallback_model_no_crf.py,ner_visualizations.png,requirements-train.txt,src/**,public/**,node_modules/**,dist/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
