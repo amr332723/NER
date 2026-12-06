@@ -1,206 +1,120 @@
-# NER Pipeline for GMB Corpus
+# NER Pipeline & Live Web Demo (GMB Corpus)
 
-This project implements a complete Named Entity Recognition pipeline on the Annotated Corpus for NER (built from the GMB corpus).
+This project implements a Named Entity Recognition (NER) pipeline on the Annotated Corpus for NER (built from the Groningen Meaning Bank / GMB corpus), along with a **React + Vite + Tailwind CSS** web application and a **Python serverless API** (`api/predict.py`) ready for deployment on Vercel.
 
 ## Dataset
 
-- **Source**: `ner_dataset.csv` (GMB corpus)
-- **Size**: 47,959 sentences, ~1M tokens
-- **Columns**: Sentence #, Word, POS, Tag
-- **Entity Types**: geo, gpe, per, org, tim, art, eve, nat (8 types with B-/I- prefixes)
-- **Encoding**: latin1
+- **Source**: `ner_dataset.csv` (GMB / Entity Annotated Corpus)
+- **Size**: 47,959 sentences, 1,048,575 tokens (80/20 sentence-level split: 38,367 train / 9,592 test, `random_state=42`)
+- **Columns**: `Sentence #`, `Word`, `POS`, `Tag`
+- **Entity Types**: `geo`, `gpe`, `per`, `org`, `tim`, `art`, `eve`, `nat` (8 types with `B-`/`I-` BIO prefixes + `O`)
+- **Encoding**: `latin1`
+- **Padding**: 99th percentile sentence length (`MAXLEN=43`) for BiLSTM
 
-## Pipeline Steps
+## Live Web App (React + Vite + Tailwind + Vercel Python API)
 
-1. **Load & Group**: Forward-fill empty "Sentence #" values, group into (word, pos, tag) tuples
-2. **Vocabularies**: Build word2idx (with <PAD>, <UNK>) and tag2idx
-3. **Padding**: Pad to 99th percentile sentence length (MAXLEN=43)
-4. **Models**:
-   - CRF (sklearn-crfsuite) with context features
-   - BiLSTM (PyTorch) - training data size controlled by `USE_FULL_DATA_FOR_NN` flag
-   - DistilBERT-base-cased - runs only if `USE_FULL_DATA_FOR_NN=True` and GPU available
-5. **Evaluation**: Entity-level precision/recall/F1 using seqeval + token accuracy
-6. **Visualizations**: 6 plots saved as PNG
-7. **Inference**: `tag_sentence(text)` function using spaCy for tokenization
+The web app lets users try NER live during project discussions using the trained **CRF (`sklearn-crfsuite`)** model:
 
-## Configuration
+- **Frontend (`src/`)**: React + Vite + Tailwind CSS (`.jsx` components under `src/components/`)
+  - Interactive text box with clickable example sentences, loading/empty/error states
+  - Color-coded inline entity highlights (`PER`, `ORG`, `GEO`, `GPE`, `TIM`, `ART`, `EVE`, `NAT`) and extracted entities table + raw BIO tags toggle
+  - Model comparison (CRF vs BiLSTM vs DistilBERT), explicitly noting that **only CRF runs live** and **DistilBERT used a smaller subset**
+  - Per-entity CRF metrics, `ner_visualizations.png`, and explanation of why token accuracy (`84.66%` all-`O` baseline) is misleading
+- **Backend (`api/predict.py`)**: Standalone Vercel Python serverless function loading `models/crf.joblib` with `spaCy` (`en_core_web_sm`) tokenization, Penn Treebank POS tags (`token.tag_`), and identical context/shape features as training (no `ner_pipeline.py` import, no `torch` or `transformers`).
+
+### Running the Web App Locally
+
+Terminal 1 (Python CRF API on port `8000`):
+
+```bash
+pip install -r requirements.txt
+python api/predict.py
+```
+
+Terminal 2 (Vite React dev server on port `5173`, proxying `/api` to `http://127.0.0.1:8000`):
+
+```bash
+npm install
+npm run dev
+```
+
+Production frontend build:
+
+```bash
+npm run build
+```
+
+### Dependencies
+
+- `requirements.txt`: Pinned lightweight inference dependencies used by Vercel (`spacy==3.8.18`, `en-core-web-sm==3.8.0`, `joblib==1.5.3`, `scikit-learn==1.8.0`, `sklearn-crfsuite==0.5.0`, `python-crfsuite==0.9.12`, `numpy==2.3.4`, `scipy==1.16.3`).
+- `requirements-train.txt`: Full training and Streamlit dependencies (`torch`, `transformers`, `accelerate`, `seqeval`, `pandas`, `matplotlib`, `seaborn`, `streamlit`, etc.).
+
+## Training Pipeline (`ner_pipeline.py`)
 
 At the top of `ner_pipeline.py`:
 
 ```python
-USE_FULL_DATA_FOR_NN = False  # Set True to:
-                              # - Train BiLSTM on all 38K training sentences
-                              # - Run DistilBERT fine-tuning (requires GPU)
+USE_FULL_DATA_FOR_NN = True
 ```
 
-## Requirements
+Install training dependencies and run:
 
-```
-pandas>=2.0.0
-numpy>=1.24.0
-scikit-learn>=1.3.0
-sklearn-crfsuite>=0.3.6
-torch>=2.0.0
-torchvision>=0.15.0
-transformers>=4.30.0
-accelerate>=0.20.0
-seqeval>=1.2.2
-nltk>=3.8.0
-spacy>=3.6.0
-matplotlib>=3.7.0
-seaborn>=0.13.0
-tqdm>=4.65.0
-```
-
-Install with:
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-train.txt
 python -m spacy download en_core_web_sm
-python -c "import nltk; nltk.download('punkt'); nltk.download('averaged_perceptron_tagger')"
-```
-
-## Running the Pipeline
-
-```bash
 python ner_pipeline.py
 ```
 
-The script will:
-1. Train and evaluate all models
-2. Generate visualizations in `ner_visualizations.png`
-3. Save model comparison in `model_comparison.csv`
-4. Run inference on test sentences
+## Results
 
-## Results (Default: USE_FULL_DATA_FOR_NN=False)
+### Model Comparison (`model_comparison.csv`)
 
-### Model Comparison
+| Model                                  | Token Accuracy | Entity-level Micro F1 | Baseline Token Acc (all O) | Note                                |
+| -------------------------------------- | -------------: | --------------------: | -------------------------: | ----------------------------------- |
+| **CRF (`sklearn-crfsuite`)**           |     **0.9725** |            **0.8493** |                     0.8466 | Full dataset                        |
+| **BiLSTM (`PyTorch`)**                 |         0.9629 |                0.7842 |                     0.8466 | Full dataset (38,367 train)         |
+| **DistilBERT-base-cased (fine-tuned)** |         0.9592 |                0.7757 |                     0.8466 | Subset (5K train, 1K test, 1 epoch) |
 
-| Model | Token Accuracy | Entity-level Micro F1 | Baseline Token Acc | Note |
-|-------|---------------|----------------------|-------------------|------|
-| CRF (sklearn-crfsuite) | 0.9725 | 0.8493 | 0.8466 | Full dataset |
-| BiLSTM (PyTorch) | 0.9165 | 0.5517 | 0.8466 | Subset (5000 train) |
-| DistilBERT-base-cased | N/A (USE_FULL_DATA_FOR_NN=False) | N/A (USE_FULL_DATA_FOR_NN=False) | 0.8466 | USE_FULL_DATA_FOR_NN=False |
+> **Note**: `bilstm_results.json` (`0.9156` token accuracy, `0.5418` F1) is a legacy artifact from an earlier subset experiment. `model_comparison.csv` and `ner_visualizations.png` contain the full-run results.
 
-> **NOTE**: BiLSTM was trained on a 5000-sentence subset. Results are not directly comparable to CRF which used the full training set. Set `USE_FULL_DATA_FOR_NN=True` to train BiLSTM on all data and enable DistilBERT (requires GPU).
+### CRF Entity-level Performance (9,592 Test Sentences, 22,386 Gold Entities)
 
-### CRF Entity-level Performance (Full Dataset)
+| Entity        |  Precision |     Recall |         F1 |    Support |
+| ------------- | ---------: | ---------: | ---------: | ---------: |
+| `gpe`         |     0.9599 |     0.9414 |     0.9505 |      3,175 |
+| `tim`         |     0.9044 |     0.8649 |     0.8842 |      4,049 |
+| `geo`         |     0.8653 |     0.9010 |     0.8828 |      7,664 |
+| `per`         |     0.7836 |     0.7660 |     0.7747 |      3,389 |
+| `org`         |     0.7690 |     0.7230 |     0.7453 |      3,913 |
+| `nat`         |     0.6538 |     0.3400 |     0.4474 |         50 |
+| `eve`         |     0.5000 |     0.2833 |     0.3617 |         60 |
+| `art`         |     0.4545 |     0.1744 |     0.2521 |         86 |
+| **Micro Avg** | **0.8557** | **0.8429** | **0.8493** | **22,386** |
+| **Macro Avg** |     0.7363 |     0.6243 |     0.6623 |     22,386 |
 
-| Entity | Precision | Recall | F1 | Support |
-|--------|-----------|--------|-----|---------|
-| geo | 0.87 | 0.90 | 0.88 | 7,664 |
-| gpe | 0.96 | 0.94 | 0.95 | 3,175 |
-| org | 0.77 | 0.72 | 0.75 | 3,913 |
-| per | 0.78 | 0.77 | 0.77 | 3,389 |
-| tim | 0.90 | 0.86 | 0.88 | 4,049 |
-| art | 0.45 | 0.17 | 0.25 | 86 |
-| eve | 0.50 | 0.28 | 0.36 | 60 |
-| nat | 0.65 | 0.34 | 0.45 | 50 |
-| **Micro Avg** | **0.86** | **0.84** | **0.85** | **22,386** |
+### Key Insight: Why Token Accuracy Is Misleading
 
-### Key Insight: Why Accuracy is Misleading
+- **Baseline (predict `O` for everything)**: `84.66%` token accuracy, `0.00%` entity F1
+- **CRF Model**: `97.25%` token accuracy, `84.93%` entity-level micro F1
+- **BiLSTM Model**: `96.29%` token accuracy, `78.42%` entity-level micro F1
+- **DistilBERT (5K/1K subset)**: `95.92%` token accuracy, `77.57%` entity-level micro F1
 
-- **Baseline (predict "O" for everything)**: 84.66% token accuracy
-- **CRF Model**: 97.25% token accuracy, 84.93% entity F1
-- **BiLSTM Model**: 91.65% token accuracy, 55.17% entity F1
+Because ~84.66% of tokens in the corpus are `O` (non-entity), a naive classifier predicting `O` everywhere achieves 84.66% token accuracy without identifying a single entity. `seqeval` entity-level F1 evaluates whether full entity spans (e.g., `United Nations` as `B-org` + `I-org`) are matched exactly.
 
-The baseline achieves 84.66% accuracy by simply predicting "O" for every token (since ~85% of tokens are "O"). This demonstrates why token-level accuracy is misleading for NER - entity-level F1 is the proper metric.
+## POS Tag Fix (`token.pos_` -> `token.tag_`)
 
-## Visualizations
+The CRF was trained on `ner_dataset.csv` Penn Treebank POS tags (`NNP`, `NN`, `IN`). `ner_pipeline.py` (`tag_sentence`), `app.py` (`predict_crf`), and `api/predict.py` now pass spaCy's `token.tag_` instead of `token.pos_` (`PROPN`).
 
-The following plots are saved in `ner_visualizations.png`:
+Example predictions with `token.tag_`:
 
-1. **Distribution of Entity Types** - Count of each entity type in the dataset
-2. **Sentence Length Distribution** - Histogram with MAXLEN=43 marked
-3. **Token Accuracy vs Entity-level F1** - Comparison showing why accuracy is misleading (DistilBERT shows N/A)
-4. **F1 per Entity Type** - CRF F1 scores for each entity type
-5. **Confusion Matrix** - CRF tag predictions vs ground truth
-6. **Entity Support** - Number of entities per type
+- `"Barack Obama visited Cairo in May and met officials from the United Nations."` -> `Barack Obama` (`PER`), `Cairo` (`GEO`), `May` (`TIM`), `United Nations` (`ORG`)
+- `"Mona works at Microsoft in London since January."` -> `Mona` (`GEO`), `Microsoft` (`ORG`), `London` (`GEO`), `since January` (`TIM`)
+- `"The European Union summit in Brussels discussed climate change policies."` -> `European Union` (`ORG`), `Brussels` (`GEO`)
 
-## Inference Examples
+## Streamlit App (`app.py`)
 
-### CRF Model
-```
-Input: Barack Obama visited Cairo in May and met officials from the United Nations.
-Predictions:
-  Barack
-  Obama -> B-per
-  visited
-  Cairo
-  in
-  May -> B-tim
-  and
-  met
-  officials
-  from
-  the
-  United -> B-org
-  Nations -> I-org
-  .
-
-Input: Mona works at Microsoft in London since January.
-Predictions:
-  Mona
-  works
-  at
-  Microsoft
-  in
-  London -> B-geo
-  since -> B-tim
-  January -> I-tim
-  .
-```
-
-### BiLSTM Model (trained on subset)
-```
-Input: Barack Obama visited Cairo in May.
-Predictions:
-  Barack
-  Obama
-  visited
-  Cairo
-  in
-  May -> B-tim
-  .
-```
-
-## Files Generated
-
-### Training Pipeline (`ner_pipeline.py`)
-- `ner_visualizations.png` - 6 visualization plots
-- `model_comparison.csv` - Model comparison table
-- `requirements.txt` - Dependencies
-- `models/crf.joblib` - Trained CRF model
-- `models/bilstm.pt` - Trained BiLSTM model weights
-- `models/vocab.json` - Vocabulary and hyperparameters for BiLSTM
-- `models/distilbert_ner/` - Fine-tuned DistilBERT model + tokenizer
-
-## Streamlit Web App (`app.py`)
-
-Run the interactive NER demo:
+The original Streamlit demo is still available for local multi-model testing:
 
 ```bash
 streamlit run app.py
 ```
-
-### Features:
-1. **Text Analysis**: Enter any English text and analyze with selected model
-2. **Model Selection**: Sidebar to choose CRF, BiLSTM, or DistilBERT (only shows available models)
-3. **Entity Highlighting**: Color-coded entities (PER, ORG, GEO, GPE, TIM, ART, EVE, NAT)
-4. **Entity Table**: Extracted entities with text, type, and position
-5. **Example Sentences**: One-click fill with test sentences
-6. **Model Results Tab**: View comparison table and visualizations with explanation
-
-### Requirements for Web App:
-```bash
-pip install -r requirements.txt
-python -m spacy download en_core_web_sm
-```
-
-## Notes
-
-- CRF uses hand-crafted features: word, prefix/suffix, shape, POS, and context words
-- BiLSTM uses word embeddings + bidirectional LSTM (trained on 5K subset by default)
-- DistilBERT fine-tuning requires `USE_FULL_DATA_FOR_NN=True` and a GPU
-- DistilBERT now uses proper subword alignment: `is_split_into_words=True` with `word_ids()` to map labels to first subword only, -100 for special tokens and subsequent subwords
-- All random splits use `random_state=42` for reproducibility
-- Train/test split is at sentence level (80/20), not token level
