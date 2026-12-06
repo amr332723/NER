@@ -11,3 +11,4 @@ dist/
 .vercel/
 
 .vercel
+!models/crf.crfsuite
