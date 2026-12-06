@@ -1,11 +1,16 @@
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 import re
 from pathlib import Path
-import joblib
-import spacy
-import sklearn_crfsuite
+
+import nltk
+import pycrfsuite
+
+ROOT = Path(__file__).resolve().parent.parent
+NLTK_DIR = ROOT / "nltk_data"
+if str(NLTK_DIR) not in nltk.data.path:
+    nltk.data.path.insert(0, str(NLTK_DIR))
 
 MAX_CHARS = 4000
 
@@ -28,28 +33,33 @@ TAG_TO_ENTITY = {
     "I-nat": "NAT",
 }
 
-_nlp = None
-_crf = None
+_tagger = None
 
 
 def get_model_path():
     candidates = [
-        Path(__file__).resolve().parent.parent / "models" / "crf.joblib",
-        Path.cwd() / "models" / "crf.joblib",
+        ROOT / "models" / "crf.crfsuite",
+        Path.cwd() / "models" / "crf.crfsuite",
     ]
     for path in candidates:
         if path.exists():
             return path
-    raise FileNotFoundError("Trained CRF model not found at models/crf.joblib")
+    raise FileNotFoundError("Trained CRF model not found at models/crf.crfsuite")
 
 
 def load_resources():
-    global _nlp, _crf
-    if _nlp is None:
-        _nlp = spacy.load("en_core_web_sm")
-    if _crf is None:
-        _crf = joblib.load(get_model_path())
-    return _nlp, _crf
+    global _tagger
+    if _tagger is None:
+        tagger = pycrfsuite.Tagger()
+        tagger.open(str(get_model_path()))
+        _tagger = tagger
+    return _tagger
+
+
+def tokenize_and_tag(text):
+    tokens = nltk.word_tokenize(text)
+    tagged = nltk.pos_tag(tokens)
+    return [w for w, _ in tagged], [p for _, p in tagged]
 
 
 def word_shape(w):
@@ -87,6 +97,22 @@ def token_features(sent, i):
 
 def sent_to_features(sent):
     return [token_features(sent, i) for i in range(len(sent))]
+
+
+def to_crfsuite_items(features):
+    items = []
+    for token_feats in features:
+        item = {}
+        for key, value in token_feats.items():
+            if isinstance(value, bool):
+                if value:
+                    item[key] = 1.0
+            elif isinstance(value, (int, float)):
+                item[key] = float(value)
+            else:
+                item[f"{key}:{value}"] = 1.0
+        items.append(item)
+    return items
 
 
 def merge_bio_tags(tokens, tags):
@@ -133,15 +159,13 @@ def merge_bio_tags(tokens, tags):
 
 
 def predict_text(text):
-    nlp, crf = load_resources()
-    doc = nlp(text)
-    tokens = [token.text for token in doc]
-    pos_tags = [token.tag_ for token in doc]
+    tagger = load_resources()
+    tokens, pos_tags = tokenize_and_tag(text)
     if not tokens:
         return {"model": "CRF (sklearn-crfsuite)", "tokens": [], "entities": []}
     sent = list(zip(tokens, pos_tags))
     features = sent_to_features(sent)
-    pred_tags = crf.predict_single(features)
+    pred_tags = list(tagger.tag(to_crfsuite_items(features)))
     entities = merge_bio_tags(tokens, pred_tags)
     token_rows = [
         {"token": w, "pos": p, "tag": t} for w, p, t in zip(tokens, pos_tags, pred_tags)
@@ -204,10 +228,3 @@ class handler(BaseHTTPRequestHandler):
             self._send_json(200, result)
         except Exception as exc:
             self._send_json(500, {"error": f"Prediction failed: {exc}"})
-
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", "8000"))
-    server = HTTPServer(("127.0.0.1", port), handler)
-    print(f"Serving NER CRF API at http://127.0.0.1:{port}/api/predict")
-    server.serve_forever()

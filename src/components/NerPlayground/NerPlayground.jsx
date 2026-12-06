@@ -42,7 +42,12 @@ export default function NerPlayground() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/predict", {
+      const apiBaseUrl = (import.meta.env.VITE_API_URL || "").replace(
+        /\/+$/,
+        "",
+      );
+      const apiUrl = `${apiBaseUrl}/api/predict`;
+      const response = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: trimmed }),
@@ -50,7 +55,9 @@ export default function NerPlayground() {
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(
-          data?.error || `Request failed with status ${response.status}`,
+          data?.detail ||
+            data?.error ||
+            `Request failed with status ${response.status}`,
         );
       }
       if (!data) {
