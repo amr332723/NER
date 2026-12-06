@@ -30,9 +30,9 @@ export default function NerPlayground() {
       setResult(null);
       return;
     }
-    if (trimmed.length > MAX_CHARS) {
+    if (inputText.length > MAX_CHARS) {
       setError(
-        `Input is too long (${trimmed.length.toLocaleString()} characters). Maximum allowed is ${MAX_CHARS.toLocaleString()}.`,
+        `Input is too long (${inputText.length.toLocaleString()} characters). Maximum allowed is ${MAX_CHARS.toLocaleString()}.`,
       );
       setResult(null);
       return;
@@ -50,7 +50,7 @@ export default function NerPlayground() {
       const response = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: trimmed }),
+        body: JSON.stringify({ text: inputText }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
@@ -65,6 +65,7 @@ export default function NerPlayground() {
       }
       setResult({
         ...data,
+        sourceText: inputText,
         tokens: data.tokens || [],
         entities: data.entities || [],
       });
@@ -85,7 +86,7 @@ export default function NerPlayground() {
   function handleExample(sample) {
     setText(sample);
     setError("");
-    runAnalysis(sample);
+    setResult(null);
   }
 
   function handleClear() {
@@ -102,50 +103,48 @@ export default function NerPlayground() {
   }
 
   function renderHighlightedTokens() {
-    if (!result?.tokens?.length) return null;
+    const sourceText = result?.sourceText;
+    if (typeof sourceText !== "string") return null;
 
-    const entitiesByStart = {};
-    for (const ent of result.entities) {
-      entitiesByStart[ent.start_token] = ent;
-    }
-
+    const entities = [...result.entities]
+      .filter(
+        (entity) =>
+          Number.isInteger(entity.start_char) &&
+          Number.isInteger(entity.end_char) &&
+          entity.start_char >= 0 &&
+          entity.end_char > entity.start_char &&
+          entity.end_char <= sourceText.length,
+      )
+      .sort((a, b) => a.start_char - b.start_char);
     const items = [];
-    let i = 0;
-    while (i < result.tokens.length) {
-      const ent = entitiesByStart[i];
-      if (ent) {
-        const meta = ENTITY_META[ent.type] || {
-          bg: "bg-zinc-800",
-          border: "border-zinc-600",
-          text: "text-zinc-100",
-          pill: "bg-zinc-700 text-white",
-        };
-        items.push(
-          <span
-            key={`ent-${i}`}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 mx-0.5 my-1 text-base sm:text-lg font-medium ${meta.bg} ${meta.border} ${meta.text}`}
-          >
-            <span>{ent.text}</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-xs font-bold tracking-wide ${meta.pill}`}
-            >
-              {ent.type}
-            </span>
-          </span>,
-        );
-        i = ent.end_token + 1;
-      } else {
-        const tok = result.tokens[i];
-        items.push(
-          <span
-            key={`tok-${i}`}
-            className="inline-block mx-1 my-1 text-base sm:text-lg text-zinc-200"
-          >
-            {tok.token}
-          </span>,
-        );
-        i += 1;
+    let cursor = 0;
+
+    entities.forEach((entity, index) => {
+      if (entity.start_char < cursor) return;
+      if (entity.start_char > cursor) {
+        items.push(sourceText.slice(cursor, entity.start_char));
       }
+
+      const meta = ENTITY_META[entity.type] || {
+        bg: "bg-zinc-800",
+        border: "border-zinc-600",
+        text: "text-zinc-100",
+      };
+      items.push(
+        <span
+          key={`entity-${index}`}
+          title={`${entity.type} entity`}
+          data-entity-type={entity.type}
+          className={`entity-highlight rounded-sm font-medium ${meta.bg} ${meta.text}`}
+        >
+          {sourceText.slice(entity.start_char, entity.end_char)}
+        </span>,
+      );
+      cursor = entity.end_char;
+    });
+
+    if (cursor < sourceText.length) {
+      items.push(sourceText.slice(cursor));
     }
     return items;
   }
@@ -260,7 +259,7 @@ export default function NerPlayground() {
                 {result.entities.length === 1 ? "entity" : "entities"}
               </span>
             </div>
-            <div className="rounded-xl border border-zinc-800/70 bg-black/50 p-4 sm:p-6 leading-loose">
+            <div className="rounded-xl border border-zinc-800/70 bg-black/50 p-4 sm:p-6 leading-loose whitespace-pre-wrap">
               {renderHighlightedTokens()}
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5 pt-3 border-t border-zinc-800/60">

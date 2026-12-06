@@ -20,7 +20,13 @@ The web app lets users try NER live during project discussions using the trained
   - Color-coded inline entity highlights (`PER`, `ORG`, `GEO`, `GPE`, `TIM`, `ART`, `EVE`, `NAT`) and extracted entities table + raw BIO tags toggle
   - Model comparison (CRF vs BiLSTM vs DistilBERT), explicitly noting that **only CRF runs live** and **DistilBERT used a smaller subset**
   - Per-entity CRF metrics, `ner_visualizations.png`, and explanation of why token accuracy (`84.66%` all-`O` baseline) is misleading
-- **Backend (`api/predict.py`)**: Standalone Vercel Python serverless function loading `models/crf.joblib` with `spaCy` (`en_core_web_sm`) tokenization, Penn Treebank POS tags (`token.tag_`), and identical context/shape features as training (no `ner_pipeline.py` import, no `torch` or `transformers`).
+- **Backend (`api/predict.py`)**: Standalone Vercel Python serverless function loading `models/crf.crfsuite`. It uses NLTK sentence tokenization (`sent_tokenize`), word tokenization (`word_tokenize`), and Penn Treebank POS tagging (`pos_tag`), then applies the CRF separately to each sentence with the existing context and word-shape features (no `ner_pipeline.py` import, no `torch` or `transformers`).
+
+### Prediction API Input and Output
+
+- The API accepts English text only. It returns HTTP 400 with an error message when ASCII letters make up less than 70% of the letters in the input.
+- Every token and entity includes zero-based `start_char` and end-exclusive `end_char` offsets into the original input string. Token rows also include `token`, `pos`, and `tag`; entity rows include `text`, `type`, `start_token`, and `end_token`.
+- Entity text is sliced from the original input, preserving punctuation and spacing. Attached possessive `"'s"` clitics stay with the preceding entity, and leading prepositions are removed from multi-token `TIM` spans.
 
 ### Running the Web App Locally
 
@@ -46,7 +52,7 @@ npm run build
 
 ### Dependencies
 
-- `requirements.txt`: Pinned lightweight inference dependencies used by Vercel (`spacy==3.8.18`, `en-core-web-sm==3.8.0`, `joblib==1.5.3`, `scikit-learn==1.8.0`, `sklearn-crfsuite==0.5.0`, `python-crfsuite==0.9.12`, `numpy==2.3.4`, `scipy==1.16.3`).
+- `requirements.txt`: Lightweight inference dependencies used by Vercel (`nltk==3.9.1`, `python-crfsuite==0.9.12`, and `regex`).
 - `requirements-train.txt`: Full training and Streamlit dependencies (`torch`, `transformers`, `accelerate`, `seqeval`, `pandas`, `matplotlib`, `seaborn`, `streamlit`, etc.).
 
 ## Training Pipeline (`ner_pipeline.py`)
@@ -101,14 +107,14 @@ python ner_pipeline.py
 
 Because ~84.66% of tokens in the corpus are `O` (non-entity), a naive classifier predicting `O` everywhere achieves 84.66% token accuracy without identifying a single entity. `seqeval` entity-level F1 evaluates whether full entity spans (e.g., `United Nations` as `B-org` + `I-org`) are matched exactly.
 
-## POS Tag Fix (`token.pos_` -> `token.tag_`)
+## CRF Tokenization and POS Tags
 
-The CRF was trained on `ner_dataset.csv` Penn Treebank POS tags (`NNP`, `NN`, `IN`). `ner_pipeline.py` (`tag_sentence`), `app.py` (`predict_crf`), and `api/predict.py` now pass spaCy's `token.tag_` instead of `token.pos_` (`PROPN`).
+The CRF was trained on `ner_dataset.csv` Penn Treebank POS tags (`NNP`, `NN`, `IN`). The live API uses NLTK's `word_tokenize` and `pos_tag` to produce those token and POS inputs, and predicts each sentence independently so CRF context does not cross sentence boundaries.
 
-Example predictions with `token.tag_`:
+Example predictions from the live API:
 
 - `"Barack Obama visited Cairo in May and met officials from the United Nations."` -> `Barack Obama` (`PER`), `Cairo` (`GEO`), `May` (`TIM`), `United Nations` (`ORG`)
-- `"Mona works at Microsoft in London since January."` -> `Mona` (`GEO`), `Microsoft` (`ORG`), `London` (`GEO`), `since January` (`TIM`)
+- `"Mona works at Microsoft in London since January."` -> `Mona` (`GEO`), `Microsoft` (`ORG`), `London` (`GEO`), `January` (`TIM`; leading `since` excluded from the span)
 - `"The European Union summit in Brussels discussed climate change policies."` -> `European Union` (`ORG`), `Brussels` (`GEO`)
 
 ## Streamlit App (`app.py`)

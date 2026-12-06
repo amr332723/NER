@@ -101,6 +101,62 @@
   animation: ner-logo-glow 3.2s ease-in-out infinite;
 }
 
+.entity-highlight::after {
+  content: attr(data-entity-type);
+  display: inline-block;
+  margin-left: 0.3em;
+  padding: 0.05em 0.35em;
+  border: 1px solid var(--entity-tag-bg, currentColor);
+  border-radius: 0.3em;
+  background: var(--entity-tag-bg, rgba(9, 9, 11, 0.85));
+  color: var(--entity-tag-fg, inherit);
+  vertical-align: 0.2em;
+  font-size: 0.55em;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+}
+
+.entity-highlight[data-entity-type="PER"]::after {
+  --entity-tag-bg: #b85d5b;
+  --entity-tag-fg: #fff8f6;
+}
+
+.entity-highlight[data-entity-type="ORG"]::after {
+  --entity-tag-bg: #637a32;
+  --entity-tag-fg: #f7faec;
+}
+
+.entity-highlight[data-entity-type="GEO"]::after {
+  --entity-tag-bg: #387553;
+  --entity-tag-fg: #f2fbf6;
+}
+
+.entity-highlight[data-entity-type="GPE"]::after {
+  --entity-tag-bg: #c7ae6a;
+  --entity-tag-fg: #09090b;
+}
+
+.entity-highlight[data-entity-type="TIM"]::after {
+  --entity-tag-bg: #2c756c;
+  --entity-tag-fg: #f2fbfa;
+}
+
+.entity-highlight[data-entity-type="ART"]::after {
+  --entity-tag-bg: #6b665e;
+  --entity-tag-fg: #faf9f7;
+}
+
+.entity-highlight[data-entity-type="EVE"]::after {
+  --entity-tag-bg: #8f4562;
+  --entity-tag-fg: #fff7fa;
+}
+
+.entity-highlight[data-entity-type="NAT"]::after {
+  --entity-tag-bg: #9e5929;
+  --entity-tag-fg: #fff8f2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ner-logo-mark {
     animation: none;

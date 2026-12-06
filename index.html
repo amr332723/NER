@@ -44,6 +44,125 @@
   <body
     class="bg-zinc-950 text-zinc-100 antialiased selection:bg-[#C7AE6A]/30 selection:text-[#e3d6b4]"
   >
+    <style>
+      #initial-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: grid;
+        place-items: center;
+        background: #09090b;
+        opacity: 1;
+        transition: opacity 320ms ease;
+      }
+
+      #initial-loader.is-hiding {
+        opacity: 0;
+      }
+
+      .initial-loader-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 24px;
+      }
+
+      .initial-loader-logo {
+        display: block;
+        width: 112px;
+        height: 112px;
+        object-fit: contain;
+        animation: initial-loader-pulse 1.8s ease-in-out infinite;
+      }
+
+      .initial-loader-progress {
+        position: relative;
+        width: 144px;
+        height: 2px;
+        overflow: hidden;
+        background: rgba(199, 174, 106, 0.18);
+      }
+
+      .initial-loader-progress::after {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 38%;
+        background: #c7ae6a;
+        content: "";
+        animation: initial-loader-progress 1.35s ease-in-out infinite;
+      }
+
+      @keyframes initial-loader-pulse {
+        0%,
+        100% {
+          opacity: 0.78;
+          transform: scale(0.98);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @keyframes initial-loader-progress {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(380%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #initial-loader {
+          transition: none;
+        }
+
+        .initial-loader-logo,
+        .initial-loader-progress::after {
+          animation: none;
+        }
+      }
+    </style>
+    <div id="initial-loader" role="status" aria-label="Loading NER Explorer">
+      <div class="initial-loader-content" aria-hidden="true">
+        <img class="initial-loader-logo" src="/ner-mark.png" alt="" />
+        <div class="initial-loader-progress"></div>
+      </div>
+    </div>
+    <script>
+      (() => {
+        const loader = document.getElementById("initial-loader");
+        const reducedMotion = window.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        );
+
+        window.__nerInitialLoader = {
+          startedAt: performance.now(),
+          hide() {
+            if (!loader || loader.dataset.hiding) return;
+            loader.dataset.hiding = "true";
+            loader.classList.add("is-hiding");
+
+            if (reducedMotion.matches) {
+              loader.remove();
+              return;
+            }
+
+            loader.addEventListener(
+              "transitionend",
+              (event) => {
+                if (event.propertyName === "opacity") loader.remove();
+              },
+              { once: true },
+            );
+            window.setTimeout(() => loader.remove(), 500);
+          },
+        };
+
+        window.setTimeout(() => window.__nerInitialLoader.hide(), 4000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
