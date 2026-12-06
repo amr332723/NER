@@ -7,6 +7,7 @@ import os
 import json
 import re
 import warnings
+
 warnings.filterwarnings("ignore")
 
 import streamlit as st
@@ -20,12 +21,14 @@ import numpy as np
 # Check for optional dependencies
 try:
     import sklearn_crfsuite
+
     HAS_CRF = True
 except ImportError:
     HAS_CRF = False
 
 try:
     from transformers import AutoTokenizer, AutoModelForTokenClassification
+
     HAS_TRANSFORMERS = True
 except ImportError:
     HAS_TRANSFORMERS = False
@@ -48,14 +51,22 @@ ENTITY_TYPES = list(ENTITY_COLORS.keys())
 
 # Map GMB tag prefixes to display names
 TAG_TO_ENTITY = {
-    "B-per": "PER", "I-per": "PER",
-    "B-org": "ORG", "I-org": "ORG",
-    "B-geo": "GEO", "I-geo": "GEO",
-    "B-gpe": "GPE", "I-gpe": "GPE",
-    "B-tim": "TIM", "I-tim": "TIM",
-    "B-art": "ART", "I-art": "ART",
-    "B-eve": "EVE", "I-eve": "EVE",
-    "B-nat": "NAT", "I-nat": "NAT",
+    "B-per": "PER",
+    "I-per": "PER",
+    "B-org": "ORG",
+    "I-org": "ORG",
+    "B-geo": "GEO",
+    "I-geo": "GEO",
+    "B-gpe": "GPE",
+    "I-gpe": "GPE",
+    "B-tim": "TIM",
+    "I-tim": "TIM",
+    "B-art": "ART",
+    "I-art": "ART",
+    "B-eve": "EVE",
+    "I-eve": "EVE",
+    "B-nat": "NAT",
+    "I-nat": "NAT",
 }
 
 # Example sentences
@@ -66,6 +77,7 @@ EXAMPLE_SENTENCES = [
     "Google is based in Mountain View, California.",
     "Shakespeare wrote Hamlet in the early 1600s.",
 ]
+
 
 # =====================================================================
 # CRF Feature Functions (copied from ner_pipeline.py)
@@ -116,8 +128,13 @@ class BiLSTM(nn.Module):
     def __init__(self, vocab_size, tagset_size, embedding_dim, hidden_dim):
         super(BiLSTM, self).__init__()
         self.word_embeds = nn.Embedding(vocab_size, embedding_dim, padding_idx=0)
-        self.lstm = nn.LSTM(embedding_dim, hidden_dim // 2, num_layers=1,
-                            bidirectional=True, batch_first=True)
+        self.lstm = nn.LSTM(
+            embedding_dim,
+            hidden_dim // 2,
+            num_layers=1,
+            bidirectional=True,
+            batch_first=True,
+        )
         self.hidden2tag = nn.Linear(hidden_dim, tagset_size)
         self.dropout = nn.Dropout(0.3)
 
@@ -142,7 +159,9 @@ def load_spacy():
     try:
         return spacy.load("en_core_web_sm")
     except OSError:
-        st.error("spaCy model 'en_core_web_sm' not found. Run: python -m spacy download en_core_web_sm")
+        st.error(
+            "spaCy model 'en_core_web_sm' not found. Run: python -m spacy download en_core_web_sm"
+        )
         return None
 
 
@@ -291,7 +310,9 @@ def highlight_entities(tokens, entities):
         if i in entity_by_start:
             ent = entity_by_start[i]
             color = ENTITY_COLORS.get(ent["type"], "#999999")
-            html_parts.append(f'<span style="background-color: {color}; color: white; padding: 2px 4px; border-radius: 3px; margin: 1px;">{ent["text"]}<span style="font-size: 0.7em; margin-left: 4px; opacity: 0.9;">{ent["type"]}</span></span>')
+            html_parts.append(
+                f'<span style="background-color: {color}; color: white; padding: 2px 4px; border-radius: 3px; margin: 1px;">{ent["text"]}<span style="font-size: 0.7em; margin-left: 4px; opacity: 0.9;">{ent["type"]}</span></span>'
+            )
             i = ent["end_token"] + 1
         else:
             html_parts.append(tokens[i])
@@ -307,7 +328,7 @@ def predict_crf(text, crf_model, nlp):
     """Predict entities using CRF model."""
     doc = nlp(text)
     tokens = [token.text for token in doc]
-    pos_tags = [token.pos_ for token in doc]
+    pos_tags = [token.tag_ for token in doc]
     sent = [(w, p, "O") for w, p in zip(tokens, pos_tags)]
 
     features = sent_to_features(sent)
@@ -338,7 +359,7 @@ def predict_bilstm(text, bilstm_data, nlp):
         logits = model(tensor)
         pred_ids = torch.argmax(logits, dim=2)[0].cpu().numpy()
 
-    pred_tags = [idx2tag[i] for i in pred_ids[:len(tokens)]]
+    pred_tags = [idx2tag[i] for i in pred_ids[: len(tokens)]]
 
     return tokens, pred_tags
 
@@ -432,7 +453,10 @@ def main():
     if crf_model and HAS_CRF:
         models_info["CRF"] = {"load_func": lambda: crf_model, "error": None}
     else:
-        models_info["CRF"] = {"load_func": None, "error": crf_error or "sklearn-crfsuite not installed"}
+        models_info["CRF"] = {
+            "load_func": None,
+            "error": crf_error or "sklearn-crfsuite not installed",
+        }
 
     # BiLSTM
     bilstm_data, bilstm_error = load_bilstm_model()
@@ -446,17 +470,26 @@ def main():
     if bert_data and HAS_TRANSFORMERS:
         models_info["DistilBERT"] = {"load_func": lambda: bert_data, "error": None}
     else:
-        models_info["DistilBERT"] = {"load_func": None, "error": bert_error or "transformers not installed"}
+        models_info["DistilBERT"] = {
+            "load_func": None,
+            "error": bert_error or "transformers not installed",
+        }
 
     # Sidebar - Model Selection
     st.sidebar.header("Model Selection")
 
     available_models = [name for name, info in models_info.items() if info["load_func"]]
-    unavailable_models = [name for name, info in models_info.items() if not info["load_func"]]
+    unavailable_models = [
+        name for name, info in models_info.items() if not info["load_func"]
+    ]
 
     if not available_models:
-        st.error("❌ No trained models found! Please run `python ner_pipeline.py` first to train models.")
-        st.info("Expected model files in `models/`:\n- `crf.joblib`\n- `bilstm.pt` + `vocab.json`\n- `distilbert_ner/` (folder)")
+        st.error(
+            "❌ No trained models found! Please run `python ner_pipeline.py` first to train models."
+        )
+        st.info(
+            "Expected model files in `models/`:\n- `crf.joblib`\n- `bilstm.pt` + `vocab.json`\n- `distilbert_ner/` (folder)"
+        )
         st.stop()
 
     # Default to BiLSTM if available, else first available
@@ -466,7 +499,7 @@ def main():
         "Choose model:",
         available_models,
         index=available_models.index(default_model),
-        help="Select which NER model to use for prediction"
+        help="Select which NER model to use for prediction",
     )
 
     # Show unavailable models with reasons
@@ -508,7 +541,9 @@ def main():
                 key="input_text",
             )
 
-            analyze_button = st.button("🔍 Analyze", type="primary", use_container_width=True)
+            analyze_button = st.button(
+                "🔍 Analyze", type="primary", use_container_width=True
+            )
 
         with col2:
             # Color legend
@@ -535,14 +570,26 @@ def main():
                     # Display highlighted text
                     st.markdown("### Highlighted Text")
                     highlighted = highlight_entities(tokens, entities)
-                    st.markdown(f'<div style="line-height: 2.5; font-size: 1.1em;">{highlighted}</div>', unsafe_allow_html=True)
+                    st.markdown(
+                        f'<div style="line-height: 2.5; font-size: 1.1em;">{highlighted}</div>',
+                        unsafe_allow_html=True,
+                    )
 
                     # Display entities table
                     st.markdown("### Entities Found")
                     if entities:
                         df_entities = pd.DataFrame(entities)
-                        df_entities.columns = ["Text", "Type", "Start Token", "End Token"]
-                        st.dataframe(df_entities[["Text", "Type", "Start Token"]], use_container_width=True, hide_index=True)
+                        df_entities.columns = [
+                            "Text",
+                            "Type",
+                            "Start Token",
+                            "End Token",
+                        ]
+                        st.dataframe(
+                            df_entities[["Text", "Type", "Start Token"]],
+                            use_container_width=True,
+                            hide_index=True,
+                        )
                     else:
                         st.info("No entities found.")
 
@@ -574,7 +621,9 @@ def main():
             except Exception as e:
                 st.error(f"Failed to load comparison table: {e}")
         else:
-            st.info("Comparison table not found. Run `python ner_pipeline.py` to generate it.")
+            st.info(
+                "Comparison table not found. Run `python ner_pipeline.py` to generate it."
+            )
 
         # Load visualizations
         viz_path = "ner_visualizations.png"
@@ -582,7 +631,9 @@ def main():
             st.subheader("Visualizations")
             st.image(viz_path, use_container_width=True)
         else:
-            st.info("Visualizations not found. Run `python ner_pipeline.py` to generate them.")
+            st.info(
+                "Visualizations not found. Run `python ner_pipeline.py` to generate them."
+            )
 
         # Explanation
         st.markdown("---")

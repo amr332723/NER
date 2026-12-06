@@ -10,18 +10,22 @@ Models compared:
 """
 
 # Configuration flags
-USE_FULL_DATA_FOR_NN = True  # Set True to train BiLSTM on full data and run DistilBERT if GPU available
+USE_FULL_DATA_FOR_NN = (
+    True  # Set True to train BiLSTM on full data and run DistilBERT if GPU available
+)
 
 import re
 import collections
 import warnings
 import json
 import os
+
 warnings.filterwarnings("ignore")
 
 import numpy as np
 import pandas as pd
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -43,10 +47,20 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, TensorDataset
 
 # Transformers for DistilBERT
-from transformers import AutoTokenizer, AutoModelForTokenClassification, TrainingArguments, Trainer
+from transformers import (
+    AutoTokenizer,
+    AutoModelForTokenClassification,
+    TrainingArguments,
+    Trainer,
+)
 
 # Evaluation
-from seqeval.metrics import precision_score, recall_score, f1_score, classification_report as seqeval_report
+from seqeval.metrics import (
+    precision_score,
+    recall_score,
+    f1_score,
+    classification_report as seqeval_report,
+)
 
 # NLP utilities
 import nltk
@@ -61,9 +75,11 @@ df = pd.read_csv("ner_dataset.csv", encoding="latin1")
 df["Sentence #"] = df["Sentence #"].ffill()
 df["Word"] = df["Word"].fillna("<NA>").astype(str)
 
-sentences = (df.groupby("Sentence #", sort=False)
-             .apply(lambda g: list(zip(g["Word"], g["POS"], g["Tag"])))
-             .tolist())
+sentences = (
+    df.groupby("Sentence #", sort=False)
+    .apply(lambda g: list(zip(g["Word"], g["POS"], g["Tag"])))
+    .tolist()
+)
 
 print(f"Sentences: {len(sentences)} | Tokens: {len(df)}")
 print(f"Example: {sentences[0][:8]}")
@@ -94,11 +110,15 @@ print("=" * 60)
 lengths = [len(s) for s in sentences]
 MAXLEN = int(np.percentile(lengths, 99))
 
+
 def pad(seq, value=0):
     return (seq + [value] * MAXLEN)[:MAXLEN]
 
+
 X_ids = np.array([pad([word2idx.get(w, 1) for w, _, _ in s]) for s in sentences])
-y_ids = np.array([pad([tag2idx[t] for _, _, t in s], tag2idx["<PAD>"]) for s in sentences])
+y_ids = np.array(
+    [pad([tag2idx[t] for _, _, t in s], tag2idx["<PAD>"]) for s in sentences]
+)
 
 print(f"Max length (99th percentile): {MAXLEN} | Padded matrix: {X_ids.shape}")
 
@@ -107,7 +127,9 @@ print("\n" + "=" * 60)
 print("STEP 4: Train/test split (80/20 at sentence level)")
 print("=" * 60)
 
-tr_idx, te_idx = train_test_split(np.arange(len(sentences)), test_size=0.2, random_state=42)
+tr_idx, te_idx = train_test_split(
+    np.arange(len(sentences)), test_size=0.2, random_state=42
+)
 
 X_train, X_test = X_ids[tr_idx], X_ids[te_idx]
 y_train, y_test = y_ids[tr_idx], y_ids[te_idx]
@@ -115,7 +137,9 @@ y_train, y_test = y_ids[tr_idx], y_ids[te_idx]
 train_sentences = [sentences[i] for i in tr_idx]
 test_sentences = [sentences[i] for i in te_idx]
 
-print(f"Train sentences: {len(train_sentences)} | Test sentences: {len(test_sentences)}")
+print(
+    f"Train sentences: {len(train_sentences)} | Test sentences: {len(test_sentences)}"
+)
 
 # =====================================================================
 # MODEL 1: CRF with sklearn-crfsuite
@@ -124,11 +148,13 @@ print("\n" + "=" * 60)
 print("MODEL 1: CRF (sklearn-crfsuite)")
 print("=" * 60)
 
+
 def word_shape(w):
     s = re.sub("[A-Z]", "X", w)
     s = re.sub("[a-z]", "x", s)
     s = re.sub("[0-9]", "d", s)
     return re.sub(r"(.)\1+", r"\1\1", s)
+
 
 def token_features(sent, i):
     """Extract features for a single token."""
@@ -157,11 +183,14 @@ def token_features(sent, i):
             features[f"{name}_word"] = "<EDGE>"
     return features
 
+
 def sent_to_features(sent):
     return [token_features(sent, i) for i in range(len(sent))]
 
+
 def sent_to_labels(sent):
     return [label for _, _, label in sent]
+
 
 X_train_crf = [sent_to_features(s) for s in train_sentences]
 y_train_crf = [sent_to_labels(s) for s in train_sentences]
@@ -174,7 +203,7 @@ crf = sklearn_crfsuite.CRF(
     c2=0.1,
     max_iterations=100,
     all_possible_transitions=True,
-    verbose=False
+    verbose=False,
 )
 
 print("Training CRF...")
@@ -190,7 +219,9 @@ flat_y_test = [tag for sent in y_test_crf for tag in sent]
 flat_y_pred = [tag for sent in y_pred_crf for tag in sent]
 crf_token_acc = sum(p == g for p, g in zip(flat_y_pred, flat_y_test)) / len(flat_y_test)
 baseline_acc = sum(1 for t in flat_y_test if t == "O") / len(flat_y_test)
-print(f"CRF Token accuracy: {crf_token_acc:.4f} | Baseline (predict O): {baseline_acc:.4f}")
+print(
+    f"CRF Token accuracy: {crf_token_acc:.4f} | Baseline (predict O): {baseline_acc:.4f}"
+)
 
 crf_f1 = f1_score(y_test_crf, y_pred_crf)
 
@@ -231,12 +262,18 @@ TAGSET_SIZE = len(tag2idx)
 EMBEDDING_DIM = 100
 HIDDEN_DIM = 128
 
+
 class BiLSTM(nn.Module):
     def __init__(self, vocab_size, tagset_size, embedding_dim, hidden_dim):
         super(BiLSTM, self).__init__()
         self.word_embeds = nn.Embedding(vocab_size, embedding_dim, padding_idx=0)
-        self.lstm = nn.LSTM(embedding_dim, hidden_dim // 2, num_layers=1,
-                            bidirectional=True, batch_first=True)
+        self.lstm = nn.LSTM(
+            embedding_dim,
+            hidden_dim // 2,
+            num_layers=1,
+            bidirectional=True,
+            batch_first=True,
+        )
         self.hidden2tag = nn.Linear(hidden_dim, tagset_size)
         self.dropout = nn.Dropout(0.3)
 
@@ -246,6 +283,7 @@ class BiLSTM(nn.Module):
         lstm_out = self.dropout(lstm_out)
         tag_space = self.hidden2tag(lstm_out)
         return tag_space
+
 
 model = BiLSTM(VOCAB_SIZE, TAGSET_SIZE, EMBEDDING_DIM, HIDDEN_DIM).to(device)
 optimizer = optim.Adam(model.parameters(), lr=0.001)
@@ -264,7 +302,7 @@ for epoch in range(5):
         loss.backward()
         optimizer.step()
         total_loss += loss.item()
-    print(f"Epoch {epoch+1}/5, Loss: {total_loss/len(train_loader):.4f}")
+    print(f"Epoch {epoch + 1}/5, Loss: {total_loss / len(train_loader):.4f}")
 
 # Evaluation
 model.eval()
@@ -281,12 +319,18 @@ with torch.no_grad():
         all_preds.extend(preds.cpu().numpy())
         all_labels.extend(batch_y.cpu().numpy())
 
+
 # Convert to tag sequences for seqeval - use actual sentence lengths
 def idx_to_tags(seq, idx2tag, length):
     return [idx2tag[i] for i in seq[:length] if i != tag2idx["<PAD>"]]
 
-y_pred_bilstm = [idx_to_tags(p, idx2tag, test_sentence_lengths[i]) for i, p in enumerate(all_preds)]
-y_test_bilstm = [idx_to_tags(l, idx2tag, test_sentence_lengths[i]) for i, l in enumerate(all_labels)]
+
+y_pred_bilstm = [
+    idx_to_tags(p, idx2tag, test_sentence_lengths[i]) for i, p in enumerate(all_preds)
+]
+y_test_bilstm = [
+    idx_to_tags(l, idx2tag, test_sentence_lengths[i]) for i, l in enumerate(all_labels)
+]
 
 print("\nBiLSTM Entity-level evaluation:")
 print(seqeval_report(y_test_bilstm, y_pred_bilstm))
@@ -336,7 +380,9 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
         bert_train_sents = train_sentences[:BERT_TRAIN_SIZE]
         bert_test_sents = test_sentences[:BERT_TEST_SIZE]
 
-        print(f"Training DistilBERT on {BERT_TRAIN_SIZE} sentences, testing on {BERT_TEST_SIZE}")
+        print(
+            f"Training DistilBERT on {BERT_TRAIN_SIZE} sentences, testing on {BERT_TEST_SIZE}"
+        )
 
         # Prepare data for DistilBERT
         tokenizer = AutoTokenizer.from_pretrained("distilbert-base-cased")
@@ -359,7 +405,7 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
                 truncation=True,
                 max_length=64,
                 padding="max_length",
-                return_tensors="pt"
+                return_tensors="pt",
             )
 
             # Align labels with tokens using word_ids
@@ -374,7 +420,9 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
                         label_ids.append(-100)
                     elif word_id != prev_word:
                         # First subword of a word
-                        label_ids.append(label2id.get(sent_labels[word_id], label2id["O"]))
+                        label_ids.append(
+                            label2id.get(sent_labels[word_id], label2id["O"])
+                        )
                     else:
                         # Subsequent subwords of the same word
                         label_ids.append(-100)
@@ -392,8 +440,10 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
         class NERDataset(torch.utils.data.Dataset):
             def __init__(self, encodings):
                 self.encodings = encodings
+
             def __getitem__(self, idx):
                 return {key: val[idx] for key, val in self.encodings.items()}
+
             def __len__(self):
                 return len(self.encodings["input_ids"])
 
@@ -404,12 +454,15 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
             "distilbert-base-cased",
             num_labels=len(label_list),
             id2label=id2label,
-            label2id=label2id
+            label2id=label2id,
         ).to(device)
 
         # Data collator for token classification (handles padding)
         from transformers import DataCollatorForTokenClassification
-        data_collator = DataCollatorForTokenClassification(tokenizer, pad_to_multiple_of=8)
+
+        data_collator = DataCollatorForTokenClassification(
+            tokenizer, pad_to_multiple_of=8
+        )
 
         # TrainingArguments compatible with both old and new transformers versions
         training_args = TrainingArguments(
@@ -500,9 +553,13 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
 
         flat_test_bert = [t for sent in y_test_bert for t in sent]
         flat_pred_bert = [t for sent in y_pred_bert for t in sent]
-        bert_token_acc = sum(p == g for p, g in zip(flat_pred_bert, flat_test_bert)) / len(flat_test_bert)
+        bert_token_acc = sum(
+            p == g for p, g in zip(flat_pred_bert, flat_test_bert)
+        ) / len(flat_test_bert)
         bert_f1 = f1_score(y_test_bert, y_pred_bert)
-        print(f"DistilBERT Token accuracy: {bert_token_acc:.4f} | Baseline: {baseline_acc:.4f}")
+        print(
+            f"DistilBERT Token accuracy: {bert_token_acc:.4f} | Baseline: {baseline_acc:.4f}"
+        )
         print(f"DistilBERT Entity F1: {bert_f1:.4f}")
 
         # Save DistilBERT model and tokenizer
@@ -513,6 +570,7 @@ if USE_FULL_DATA_FOR_NN and torch.cuda.is_available():
 
     except Exception as e:
         import traceback
+
         print(f"DistilBERT fine-tuning failed: {e}")
         traceback.print_exc()
         bert_skipped = True
@@ -554,13 +612,27 @@ else:
     bert_f1_str = f"{bert_f1:.4f}"
     bert_note = "Subset (5K train, 1K test, 1 epoch)"
 
-comparison = pd.DataFrame({
-    "Model": ["CRF (sklearn-crfsuite)", "BiLSTM (PyTorch)", "DistilBERT-base-cased (fine-tuned)"],
-    "Token Accuracy": [f"{crf_token_acc:.4f}", f"{bilstm_token_acc:.4f}", bert_token_str],
-    "Entity-level Micro F1": [f"{crf_f1:.4f}", f"{bilstm_f1:.4f}", bert_f1_str],
-    "Baseline Token Acc (all O)": [f"{baseline_acc:.4f}", f"{baseline_acc:.4f}", f"{baseline_acc:.4f}"],
-    "Note": ["Full dataset", bilstm_note, bert_note]
-})
+comparison = pd.DataFrame(
+    {
+        "Model": [
+            "CRF (sklearn-crfsuite)",
+            "BiLSTM (PyTorch)",
+            "DistilBERT-base-cased (fine-tuned)",
+        ],
+        "Token Accuracy": [
+            f"{crf_token_acc:.4f}",
+            f"{bilstm_token_acc:.4f}",
+            bert_token_str,
+        ],
+        "Entity-level Micro F1": [f"{crf_f1:.4f}", f"{bilstm_f1:.4f}", bert_f1_str],
+        "Baseline Token Acc (all O)": [
+            f"{baseline_acc:.4f}",
+            f"{baseline_acc:.4f}",
+            f"{baseline_acc:.4f}",
+        ],
+        "Note": ["Full dataset", bilstm_note, bert_note],
+    }
+)
 
 print(comparison.to_string(index=False))
 print(f"\nNOTE: BiLSTM was trained on {bilstm_note.lower()}.")
@@ -591,7 +663,13 @@ for i, v in enumerate(ent_counts.values):
 # 2. Sentence length distribution with MAXLEN line
 ax = axes[0, 1]
 ax.hist(lengths, bins=50, color="#72b7b2", edgecolor="white", alpha=0.8)
-ax.axvline(MAXLEN, color="red", ls="--", linewidth=2, label=f"MAXLEN = {MAXLEN} (99th percentile)")
+ax.axvline(
+    MAXLEN,
+    color="red",
+    ls="--",
+    linewidth=2,
+    label=f"MAXLEN = {MAXLEN} (99th percentile)",
+)
 ax.set_title("Sentence Length Distribution", fontsize=14)
 ax.set_xlabel("Sentence Length (tokens)")
 ax.set_ylabel("Frequency")
@@ -612,8 +690,20 @@ baseline_arr = [baseline_acc] * 3
 x = np.arange(len(models))
 width = 0.25
 ax.bar(x - width, baseline_arr, width, label="Baseline (all O)", color="#bab0ac")
-ax.bar(x, [t if t is not None else 0 for t in token_accs], width, label="Token Accuracy", color="#4c78a8")
-ax.bar(x + width, [e if e is not None else 0 for e in entity_f1s], width, label="Entity-level F1", color="#e45756")
+ax.bar(
+    x,
+    [t if t is not None else 0 for t in token_accs],
+    width,
+    label="Token Accuracy",
+    color="#4c78a8",
+)
+ax.bar(
+    x + width,
+    [e if e is not None else 0 for e in entity_f1s],
+    width,
+    label="Entity-level F1",
+    color="#e45756",
+)
 ax.set_xticks(x)
 ax.set_xticklabels(models)
 ax.set_ylim(0, 1.05)
@@ -632,7 +722,11 @@ for i, (t, e) in enumerate(zip(token_accs, entity_f1s)):
 # 4. F1 per entity type (for best model - CRF)
 ax = axes[1, 1]
 report_dict = seqeval_report(y_test_crf, y_pred_crf, output_dict=True)
-entity_types = [k for k in report_dict.keys() if k not in ["micro avg", "macro avg", "weighted avg", "accuracy"]]
+entity_types = [
+    k
+    for k in report_dict.keys()
+    if k not in ["micro avg", "macro avg", "weighted avg", "accuracy"]
+]
 f1_per_type = [report_dict[e]["f1-score"] for e in entity_types]
 
 colors = plt.cm.RdYlGn(np.linspace(0.3, 0.9, len(entity_types)))
@@ -641,7 +735,7 @@ ax.set_title("F1 per Entity Type (CRF)", fontsize=14)
 ax.set_xlabel("F1 Score")
 ax.set_xlim(0, 1.05)
 for bar, v in zip(bars, f1_per_type):
-    ax.text(v + 0.01, bar.get_y() + bar.get_height()/2, f"{v:.3f}", va="center")
+    ax.text(v + 0.01, bar.get_y() + bar.get_height() / 2, f"{v:.3f}", va="center")
 
 # 5. Confusion matrix of tags (CRF)
 ax = axes[2, 0]
@@ -679,6 +773,7 @@ print("=" * 60)
 
 nlp = spacy.load("en_core_web_sm")
 
+
 def tag_sentence(text, model_type="crf"):
     """
     Tag a new sentence with NER labels.
@@ -686,7 +781,7 @@ def tag_sentence(text, model_type="crf"):
     """
     doc = nlp(text)
     tokens = [token.text for token in doc]
-    pos_tags = [token.pos_ for token in doc]
+    pos_tags = [token.tag_ for token in doc]
 
     # Create sentence in our format
     sent = [(w, p, "O") for w, p in zip(tokens, pos_tags)]
@@ -704,7 +799,7 @@ def tag_sentence(text, model_type="crf"):
         with torch.no_grad():
             logits = model(tensor)
             pred_ids = torch.argmax(logits, dim=2)[0].cpu().numpy()
-        pred = [idx2tag[i] for i in pred_ids[:len(sent)]]
+        pred = [idx2tag[i] for i in pred_ids[: len(sent)]]
     else:
         pred = ["O"] * len(sent)
 
@@ -718,11 +813,17 @@ def tag_sentence(text, model_type="crf"):
 
     return list(zip(tokens, pred))
 
+
 # Test on 3 sentences
 print("\n--- Testing tag_sentence (CRF) ---")
-tag_sentence("Barack Obama visited Cairo in May and met officials from the United Nations.", "crf")
+tag_sentence(
+    "Barack Obama visited Cairo in May and met officials from the United Nations.",
+    "crf",
+)
 tag_sentence("Mona works at Microsoft in London since January.", "crf")
-tag_sentence("The European Union summit in Brussels discussed climate change policies.", "crf")
+tag_sentence(
+    "The European Union summit in Brussels discussed climate change policies.", "crf"
+)
 
 # Also test with BiLSTM
 print("\n--- Testing with BiLSTM ---")
