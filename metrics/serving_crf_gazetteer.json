@@ -1,0 +1,77 @@
+{
+  "setting": "raw text -> NLTK tokens + NLTK POS (serving path)",
+  "model": "models/crf.crfsuite",
+  "feature_set": "baseline",
+  "name_gazetteer": true,
+  "test_sentences": 9592,
+  "token_accuracy": 0.9653672194701701,
+  "entity_micro_f1": 0.8005025012899029,
+  "per_type": {
+    "art": {
+      "precision": 0.2978723404255319,
+      "recall": 0.16279069767441862,
+      "f1-score": 0.2105263157894737,
+      "support": 86.0
+    },
+    "eve": {
+      "precision": 0.4482758620689655,
+      "recall": 0.21666666666666667,
+      "f1-score": 0.2921348314606742,
+      "support": 60.0
+    },
+    "geo": {
+      "precision": 0.8343313373253493,
+      "recall": 0.872651356993737,
+      "f1-score": 0.8530612244897958,
+      "support": 7664.0
+    },
+    "gpe": {
+      "precision": 0.9353078721745908,
+      "recall": 0.7559055118110236,
+      "f1-score": 0.836091273297335,
+      "support": 3175.0
+    },
+    "nat": {
+      "precision": 0.6363636363636364,
+      "recall": 0.28,
+      "f1-score": 0.3888888888888889,
+      "support": 50.0
+    },
+    "org": {
+      "precision": 0.6711210096510765,
+      "recall": 0.6930743674929721,
+      "f1-score": 0.6819210460145839,
+      "support": 3913.0
+    },
+    "per": {
+      "precision": 0.6994991652754591,
+      "recall": 0.7418117438772499,
+      "f1-score": 0.7200343691822998,
+      "support": 3389.0
+    },
+    "tim": {
+      "precision": 0.8996388028895769,
+      "recall": 0.8612002963694739,
+      "f1-score": 0.88,
+      "support": 4049.0
+    },
+    "micro avg": {
+      "precision": 0.8040196476048849,
+      "recall": 0.7970159921379434,
+      "f1-score": 0.8005025012899029,
+      "support": 22386.0
+    },
+    "macro avg": {
+      "precision": 0.6778012532717732,
+      "recall": 0.5730125801106927,
+      "f1-score": 0.6078322436403814,
+      "support": 22386.0
+    },
+    "weighted avg": {
+      "precision": 0.8079865234082821,
+      "recall": 0.7970159921379434,
+      "f1-score": 0.8004646808234027,
+      "support": 22386.0
+    }
+  }
+}

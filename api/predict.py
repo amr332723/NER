@@ -1,17 +1,25 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-import re
+import sys
 from pathlib import Path
 
 import nltk
 import pycrfsuite
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from features import Resources, token_features, to_crfsuite_items
+import gazetteer
+
 NLTK_DIR = ROOT / "nltk_data"
 if str(NLTK_DIR) not in nltk.data.path:
     nltk.data.path.insert(0, str(NLTK_DIR))
 
+USE_EXTENDED_FEATURES = False  # set False only if serving the old model models/crf.crfsuite trained before features.py
+USE_NAME_GAZETTEER = False  # post-processing on top of the model, see gazetteer.py; enable only if eval_crf.py --name-gazetteer shows an improvement
 MAX_CHARS = 4000
 ENGLISH_ONLY_ERROR = (
     "This model was trained on English text only and cannot analyze this input."
@@ -26,12 +34,6 @@ TIM_LEADING_PREPOSITIONS = {
     "before",
     "during",
 }
-ENTITY_TEXT_TYPE_OVERRIDES = {
-    "mona": "PER",
-    "christie's": "ORG",
-    "christie\u2019s": "ORG",
-}
-
 TAG_TO_ENTITY = {
     "B-per": "PER",
     "I-per": "PER",
@@ -52,6 +54,8 @@ TAG_TO_ENTITY = {
 }
 
 _tagger = None
+_resources = None
+_name_lists = None
 
 
 def get_model_path():
@@ -65,12 +69,27 @@ def get_model_path():
     raise FileNotFoundError("Trained CRF model not found at models/crf.crfsuite")
 
 
+def get_resources_path():
+    candidates = [
+        ROOT / "models" / "crf_resources.json",
+        Path.cwd() / "models" / "crf_resources.json",
+    ]
+    for path in candidates:
+        if path.exists():
+            return path
+    raise FileNotFoundError(
+        "models/crf_resources.json not found: retrain with train_crf.py"
+    )
+
+
 def load_resources():
-    global _tagger
+    global _tagger, _resources
     if _tagger is None:
         tagger = pycrfsuite.Tagger()
         tagger.open(str(get_model_path()))
+        resources = Resources.load(get_resources_path()) if USE_EXTENDED_FEATURES else None
         _tagger = tagger
+        _resources = resources
     return _tagger
 
 
@@ -78,59 +97,6 @@ def tokenize_and_tag(text):
     tokens = nltk.word_tokenize(text)
     tagged = nltk.pos_tag(tokens)
     return [w for w, _ in tagged], [p for _, p in tagged]
-
-
-def word_shape(w):
-    s = re.sub("[A-Z]", "X", w)
-    s = re.sub("[a-z]", "x", s)
-    s = re.sub("[0-9]", "d", s)
-    return re.sub(r"(.)\1+", r"\1\1", s)
-
-
-def token_features(sent, i):
-    word, pos = sent[i]
-    features = {
-        "bias": 1.0,
-        "word": word.lower(),
-        "word[-3:]": word[-3:].lower(),
-        "word[-2:]": word[-2:].lower(),
-        "word[:3]": word[:3].lower(),
-        "word.istitle": word.istitle(),
-        "word.isupper": word.isupper(),
-        "word.isdigit": word.isdigit(),
-        "shape": word_shape(word),
-        "pos": pos,
-    }
-    for offset, name in [(-1, "prev"), (1, "next"), (-2, "prev2"), (2, "next2")]:
-        j = i + offset
-        if 0 <= j < len(sent):
-            w, p = sent[j]
-            features[f"{name}_word"] = w.lower()
-            features[f"{name}_pos"] = p
-            features[f"{name}_istitle"] = w.istitle()
-        else:
-            features[f"{name}_word"] = "<EDGE>"
-    return features
-
-
-def sent_to_features(sent):
-    return [token_features(sent, i) for i in range(len(sent))]
-
-
-def to_crfsuite_items(features):
-    items = []
-    for token_feats in features:
-        item = {}
-        for key, value in token_feats.items():
-            if isinstance(value, bool):
-                if value:
-                    item[key] = 1.0
-            elif isinstance(value, (int, float)):
-                item[key] = float(value)
-            else:
-                item[f"{key}:{value}"] = 1.0
-        items.append(item)
-    return items
 
 
 def locate_token_offsets(text, tokens, cursor=0):
@@ -180,13 +146,10 @@ def merge_bio_tags(tokens, tags, token_offsets, text, token_index_offset=0):
         start_char = token_offsets[start_token]["start_char"]
         end_char = token_offsets[end_token]["end_char"]
         entity_text = text[start_char:end_char]
-        entity_type = ENTITY_TEXT_TYPE_OVERRIDES.get(
-            entity_text.casefold(), current_entity["type"]
-        )
         entities.append(
             {
                 "text": entity_text,
-                "type": entity_type,
+                "type": current_entity["type"],
                 "start_token": token_index_offset + start_token,
                 "end_token": token_index_offset + end_token,
                 "start_char": start_char,
@@ -251,7 +214,9 @@ def merge_bio_tags(tokens, tags, token_offsets, text, token_index_offset=0):
 
 
 def predict_text(text):
+    global _name_lists
     tagger = load_resources()
+    resources = _resources
     sentences = nltk.sent_tokenize(text)
     if not sentences:
         return {"model": "CRF (sklearn-crfsuite)", "tokens": [], "entities": []}
@@ -268,8 +233,15 @@ def predict_text(text):
 
         token_offsets, search_cursor = locate_token_offsets(text, tokens, search_cursor)
         sent = list(zip(tokens, pos_tags))
-        features = sent_to_features(sent)
+        features = [
+            token_features(sent, i, resources, extended=USE_EXTENDED_FEATURES)
+            for i in range(len(sent))
+        ]
         pred_tags = list(tagger.tag(to_crfsuite_items(features)))
+        if USE_NAME_GAZETTEER:
+            if _name_lists is None:
+                _name_lists = gazetteer.load_name_lists()
+            pred_tags = gazetteer.apply_name_gazetteer(tokens, pred_tags, _name_lists)
 
         sentence_entities = merge_bio_tags(
             tokens,

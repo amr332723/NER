@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/predict.py": {
-      "includeFiles": "{models/crf.crfsuite,nltk_data/**}",
+      "includeFiles": "{models/crf.crfsuite,models/crf_resources.json,features.py,gazetteer.py,data/first_names.txt,data/name_stoplist.txt,nltk_data/**}",
       "excludeFiles": "{src/**,public/**,node_modules/**,dist/**}"
     }
   },

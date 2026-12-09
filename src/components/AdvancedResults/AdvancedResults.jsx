@@ -216,7 +216,7 @@ export default function AdvancedResults() {
               </p>
               <p className="text-zinc-400 leading-relaxed">
                 The GMB training data uses Penn Treebank tags. Inference uses
-                spaCy <code className="text-[#d5c28f]">token.tag_</code> to keep
+                NLTK <code className="text-[#d5c28f]">pos_tag</code> to keep
                 POS features consistent with training.
               </p>
             </div>

@@ -198,7 +198,7 @@ export default function NerPlayground() {
         <div className="flex items-center justify-between px-2 pb-1 pt-2">
           <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
             <span className="h-1.5 w-1.5 rounded-full bg-[#C7AE6A]" />
-            CRF + spaCy
+            CRF + NLTK
           </span>
           <span
             className={`text-xs font-mono ${text.trim().length > MAX_CHARS ? "text-rose-400" : "text-zinc-500"}`}

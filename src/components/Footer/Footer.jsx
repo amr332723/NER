@@ -1,7 +1,10 @@
 const CONTRIBUTORS = [
+
   { name: "Abdallah Elwasify", url: "https://github.com/Elwasify" },
   { name: "Amr Mohamed", url: "https://github.com/amr332723" },
-  { name: "Ahmed Yosry", url: "https://github.com/ahmedYousry730" },
+    { name: "Ahmed Yosry", url: "https://github.com/ahmedYousry730" },
+
+  { name: "abdallah mohamed", url: "https://github.com/ABOD2005a" },
 ];
 
 export default function Footer() {
@@ -12,7 +15,7 @@ export default function Footer() {
           <span className="whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.18em] text-[#C7AE6A] sm:text-xs">
             Project contributors
           </span>
-          <div className="flex w-full items-center justify-center gap-x-4 min-[400px]:gap-x-6 sm:gap-x-8 lg:w-auto">
+          <div className="grid w-full grid-cols-2 items-center justify-items-center gap-x-4 gap-y-0 px-2 [direction:rtl] sm:flex sm:w-auto sm:flex-nowrap sm:gap-x-8 sm:px-0 sm:[direction:ltr]">
             {CONTRIBUTORS.map((person) => (
               <a
                 key={person.url}

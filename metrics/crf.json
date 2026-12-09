@@ -1,0 +1,78 @@
+{
+  "setting": "gold GMB tokens and POS tags (training path)",
+  "feature_set": "extended",
+  "split": "80/20 sentence level, random_state=42",
+  "train_sentences": 38367,
+  "test_sentences": 9592,
+  "token_accuracy": 0.9716514705530428,
+  "entity_micro_f1": 0.8463094488896881,
+  "per_type": {
+    "art": {
+      "precision": 0.5454545454545454,
+      "recall": 0.20930232558139536,
+      "f1-score": 0.3025210084033613,
+      "support": 86.0
+    },
+    "eve": {
+      "precision": 0.48484848484848486,
+      "recall": 0.26666666666666666,
+      "f1-score": 0.34408602150537637,
+      "support": 60.0
+    },
+    "geo": {
+      "precision": 0.8603079233946677,
+      "recall": 0.8967901878914405,
+      "f1-score": 0.8781703187887306,
+      "support": 7664.0
+    },
+    "gpe": {
+      "precision": 0.9582396402184388,
+      "recall": 0.9395275590551181,
+      "f1-score": 0.948791348600509,
+      "support": 3175.0
+    },
+    "nat": {
+      "precision": 0.6923076923076923,
+      "recall": 0.36,
+      "f1-score": 0.47368421052631576,
+      "support": 50.0
+    },
+    "org": {
+      "precision": 0.7592391304347826,
+      "recall": 0.714030155890621,
+      "f1-score": 0.7359409982878968,
+      "support": 3913.0
+    },
+    "per": {
+      "precision": 0.7817258883248731,
+      "recall": 0.7724992623192682,
+      "f1-score": 0.7770851884832294,
+      "support": 3389.0
+    },
+    "tim": {
+      "precision": 0.9031676538758692,
+      "recall": 0.866139787601877,
+      "f1-score": 0.8842662632375188,
+      "support": 4049.0
+    },
+    "micro avg": {
+      "precision": 0.8516692300732833,
+      "recall": 0.8410167068703654,
+      "f1-score": 0.8463094488896881,
+      "support": 22386.0
+    },
+    "macro avg": {
+      "precision": 0.7481613698574192,
+      "recall": 0.6281194931257983,
+      "f1-score": 0.6680681697291173,
+      "support": 22386.0
+    },
+    "weighted avg": {
+      "precision": 0.849795575389679,
+      "recall": 0.8410167068703654,
+      "f1-score": 0.84457826156802,
+      "support": 22386.0
+    }
+  },
+  "train_minutes": 8.0
+}

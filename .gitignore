@@ -3,6 +3,7 @@ models/*
 bert_results/
 .venv/
 __pycache__/
+*.pyc
 ner_dataset.csv
 ner.csv
 *.zip
